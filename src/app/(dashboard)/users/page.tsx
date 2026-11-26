@@ -42,7 +42,7 @@ export default function UsersPage() {
         return;
       }
       const [usersData, meData] = await Promise.all([usersRes.json(), meRes.json()]);
-      setUsers(usersData.users ?? []);
+      setUsers(usersData.data ?? []);
       setCurrentUserId(meData.id ?? "");
     } catch {
       toast({ title: "Error", description: "Network error", variant: "destructive" });

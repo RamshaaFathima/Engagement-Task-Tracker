@@ -47,7 +47,7 @@ export default function UserDetailPage() {
       ]);
       if (!userRes.ok) { toast({ title: "Error", description: "User not found", variant: "destructive" }); return; }
       const [userData, meData] = await Promise.all([userRes.json(), meRes.json()]);
-      setUser(userData.user ?? userData);
+      setUser(userData.data ?? userData);
       setCurrentUserId(meData.id ?? "");
     } catch {
       toast({ title: "Error", description: "Network error", variant: "destructive" });
@@ -75,8 +75,8 @@ export default function UserDetailPage() {
       toast({ title: "Error", description: data.error || "Action failed", variant: "destructive" });
       throw new Error(data.error);
     }
-    if (confirmAction === "reset" && data.new_password) {
-      setCredentials({ username: user.username, password: data.new_password });
+    if (confirmAction === "reset" && data.temp_password) {
+      setCredentials({ username: user.username, password: data.temp_password });
     } else {
       toast({ title: "Done", description: confirmAction === "deactivate" ? "User deactivated." : "User activated." });
       fetchUser();

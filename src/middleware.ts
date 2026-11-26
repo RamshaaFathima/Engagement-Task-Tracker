@@ -9,7 +9,6 @@ const SUPERADMIN_ONLY_PATHS = [
   "/headings",
   "/settings",
   "/api/users",
-  "/api/headings",
 ];
 
 const STATIC_PATHS = [

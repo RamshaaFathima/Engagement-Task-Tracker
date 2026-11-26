@@ -69,8 +69,8 @@ export default function ActivityPage() {
               // Handle both { users: [] } and direct array shapes
               const list: UserOption[] = Array.isArray(data)
                 ? data
-                : Array.isArray(data.users)
-                ? data.users
+                : Array.isArray(data.data)
+                ? data.data
                 : []
               setUsers(list)
             }

@@ -55,7 +55,8 @@ export async function GET(req: NextRequest) {
       prisma.activityLog.count({ where }),
     ]);
 
-    return NextResponse.json({ data: logs, total, page, limit });
+    const totalPages = Math.ceil(total / limit);
+    return NextResponse.json({ logs, total, page, totalPages });
   } catch (err) {
     return handleApiError(err);
   }

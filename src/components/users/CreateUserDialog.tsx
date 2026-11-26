@@ -57,7 +57,7 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
         }
         return;
       }
-      setCredentials({ username: data.username, password: data.temp_password });
+      setCredentials({ username: data.data?.username ?? username.trim().toLowerCase(), password: data.temp_password });
       setFullName("");
       setUsername("");
       setErrors({});

@@ -7,6 +7,22 @@ import { logActivity } from "@/lib/activity-logger";
 import { hashPassword } from "@/lib/password";
 import { createUserSchema } from "@/lib/validations/user";
 
+function generateTempPassword(): string {
+  const lower = "abcdefghijklmnopqrstuvwxyz";
+  const upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  const nums = "0123456789";
+  const special = "!@#$%";
+  const all = lower + upper + nums + special;
+  // Guarantee at least one of each required character class
+  const required = [
+    upper[Math.floor(Math.random() * upper.length)],
+    nums[Math.floor(Math.random() * nums.length)],
+    special[Math.floor(Math.random() * special.length)],
+  ];
+  const rest = Array.from({ length: 9 }, () => all[Math.floor(Math.random() * all.length)]);
+  return [...required, ...rest].sort(() => Math.random() - 0.5).join("");
+}
+
 export async function GET(req: NextRequest) {
   try {
     const user = await requireAuth();
@@ -50,8 +66,8 @@ export async function POST(req: NextRequest) {
       throw new AppError("Username already taken", 409);
     }
 
-    const hash = await hashPassword(data.password);
-    const plainPassword = data.password; // captured before hashing
+    const plainPassword = generateTempPassword();
+    const hash = await hashPassword(plainPassword);
 
     const newUser = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const u = await tx.user.create({
