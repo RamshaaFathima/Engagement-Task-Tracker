@@ -1,0 +1,169 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  SUPERADMIN
+  ADMIN
+}
+
+enum TaskStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+  ON_HOLD
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum EntityType {
+  TASK
+  SUBTASK
+}
+
+model User {
+  id                    String    @id @default(uuid()) @db.Uuid
+  full_name             String    @db.VarChar(255)
+  username              String    @unique @db.VarChar(50)
+  password_hash         String
+  role                  Role      @default(ADMIN)
+  is_active             Boolean   @default(true)
+  must_change_password  Boolean   @default(false)
+  failed_login_attempts Int       @default(0)
+  locked_until          DateTime?
+  session_version       Int       @default(0)
+  created_by            String?   @db.Uuid
+  created_at            DateTime  @default(now())
+  updated_at            DateTime  @updatedAt
+  last_login_at         DateTime?
+
+  creator          User?              @relation("CreatedBy", fields: [created_by], references: [id])
+  created_users    User[]             @relation("CreatedBy")
+  headings_created Heading[]          @relation("HCreatedBy")
+  headings_updated Heading[]          @relation("HUpdatedBy")
+  tasks_created    Task[]             @relation("TCreatedBy")
+  tasks_updated    Task[]             @relation("TUpdatedBy")
+  subtasks_created Subtask[]          @relation("STCreatedBy")
+  subtasks_updated Subtask[]          @relation("STUpdatedBy")
+  version_changes  TaskVersionHistory[]
+  activity_logs    ActivityLog[]
+
+  @@index([username])
+  @@index([role])
+  @@map("users")
+}
+
+model Heading {
+  id            String   @id @default(uuid()) @db.Uuid
+  title         String   @db.VarChar(255)
+  description   String?  @db.Text
+  display_order Int      @default(0)
+  is_archived   Boolean  @default(false)
+  created_by    String   @db.Uuid
+  updated_by    String?  @db.Uuid
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  creator User  @relation("HCreatedBy", fields: [created_by], references: [id])
+  updater User? @relation("HUpdatedBy", fields: [updated_by], references: [id])
+  tasks   Task[]
+
+  @@index([is_archived])
+  @@index([display_order])
+  @@map("headings")
+}
+
+model Task {
+  id          String     @id @default(uuid()) @db.Uuid
+  heading_id  String     @db.Uuid
+  title       String     @db.VarChar(500)
+  description String?    @db.Text
+  status      TaskStatus @default(NOT_STARTED)
+  priority    Priority   @default(MEDIUM)
+  due_date    DateTime?  @db.Date
+  is_archived Boolean    @default(false)
+  created_by  String     @db.Uuid
+  updated_by  String?    @db.Uuid
+  created_at  DateTime   @default(now())
+  updated_at  DateTime   @updatedAt
+
+  heading  Heading  @relation(fields: [heading_id], references: [id])
+  creator  User     @relation("TCreatedBy", fields: [created_by], references: [id])
+  updater  User?    @relation("TUpdatedBy", fields: [updated_by], references: [id])
+  subtasks Subtask[]
+
+  @@index([heading_id, is_archived])
+  @@index([status])
+  @@index([due_date])
+  @@map("tasks")
+}
+
+model Subtask {
+  id          String     @id @default(uuid()) @db.Uuid
+  task_id     String     @db.Uuid
+  title       String     @db.VarChar(500)
+  description String?    @db.Text
+  status      TaskStatus @default(NOT_STARTED)
+  due_date    DateTime?  @db.Date
+  is_archived Boolean    @default(false)
+  created_by  String     @db.Uuid
+  updated_by  String?    @db.Uuid
+  created_at  DateTime   @default(now())
+  updated_at  DateTime   @updatedAt
+
+  task    Task  @relation(fields: [task_id], references: [id])
+  creator User  @relation("STCreatedBy", fields: [created_by], references: [id])
+  updater User? @relation("STUpdatedBy", fields: [updated_by], references: [id])
+
+  @@index([task_id, is_archived])
+  @@index([status])
+  @@map("subtasks")
+}
+
+model TaskVersionHistory {
+  id             String     @id @default(uuid()) @db.Uuid
+  entity_type    EntityType
+  entity_id      String     @db.Uuid
+  version_number Int
+  previous_data  Json
+  change_summary String?    @db.VarChar(500)
+  changed_by     String     @db.Uuid
+  changed_at     DateTime   @default(now())
+
+  changer User @relation(fields: [changed_by], references: [id])
+
+  @@unique([entity_type, entity_id, version_number])
+  @@index([entity_type, entity_id, changed_at(sort: Desc)])
+  @@map("task_version_history")
+}
+
+model ActivityLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  user_id     String?  @db.Uuid
+  action_type String   @db.VarChar(100)
+  entity_type String   @db.VarChar(50)
+  entity_id   String?  @db.Uuid
+  description String   @db.Text
+  metadata    Json?
+  ip_address  String?  @db.VarChar(45)
+  user_agent  String?  @db.Text
+  created_at  DateTime @default(now())
+
+  user User? @relation(fields: [user_id], references: [id])
+
+  @@index([user_id, created_at(sort: Desc)])
+  @@index([action_type])
+  @@index([created_at(sort: Desc)])
+  @@map("activity_logs")
+}

@@ -1,0 +1,82 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 250 248 245;
+    --foreground: 41 37 38;
+    --card: 255 255 255;
+    --card-foreground: 41 37 38;
+    --popover: 255 255 255;
+    --popover-foreground: 41 37 38;
+    --primary: 183 110 121;
+    --primary-foreground: 250 248 245;
+    --secondary: 245 230 232;
+    --secondary-foreground: 150 84 95;
+    --muted: 245 230 232;
+    --muted-foreground: 129 119 122;
+    --accent: 245 230 232;
+    --accent-foreground: 150 84 95;
+    --destructive: 239 68 68;
+    --destructive-foreground: 255 255 255;
+    --border: 234 225 223;
+    --input: 234 225 223;
+    --ring: 183 110 121;
+    --radius: 0.75rem;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-rose-gold-ivory text-charcoal font-sans;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* iOS safe areas */
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .pt-safe {
+    padding-top: env(safe-area-inset-top);
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  /* Custom scrollbar */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #EAE1DF;
+    border-radius: 3px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #B76E79;
+  }
+}
+
+/* Animations */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.2s ease-out;
+}

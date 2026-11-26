@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Offline — Wedding Tracker</title>
+  <style>
+    body {
+      font-family: -apple-system, system-ui, sans-serif;
+      background: #FAF8F5;
+      color: #292526;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      margin: 0;
+      text-align: center;
+      padding: 1rem;
+    }
+    .container { max-width: 400px; }
+    h1 { color: #B76E79; font-size: 1.5rem; margin-bottom: 0.5rem; }
+    p { color: #81777A; margin-bottom: 1.5rem; }
+    button {
+      background: #B76E79;
+      color: white;
+      border: none;
+      padding: 0.75rem 2rem;
+      border-radius: 0.75rem;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+    button:hover { background: #96545F; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>No connection</h1>
+    <p>Please check your internet connection and try again.</p>
+    <button onclick="window.location.reload()">Try again</button>
+  </div>
+</body>
+</html>

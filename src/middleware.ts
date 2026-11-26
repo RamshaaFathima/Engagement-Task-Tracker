@@ -1,0 +1,86 @@
+import { NextRequest, NextResponse } from "next/server";
+import { unsealData } from "iron-session";
+import { SESSION_OPTIONS, type SessionData } from "@/lib/session";
+
+const PUBLIC_PATHS = ["/login", "/api/auth/login"];
+
+const SUPERADMIN_ONLY_PATHS = [
+  "/users",
+  "/headings",
+  "/settings",
+  "/api/users",
+  "/api/headings",
+];
+
+const STATIC_PATHS = [
+  "/_next",
+  "/icons",
+  "/manifest.json",
+  "/sw.js",
+  "/favicon.ico",
+  "/offline.html",
+];
+
+export async function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  if (STATIC_PATHS.some((p) => pathname.startsWith(p))) {
+    return NextResponse.next();
+  }
+
+  if (PUBLIC_PATHS.some((p) => pathname.startsWith(p))) {
+    return NextResponse.next();
+  }
+
+  // Read session via unsealData (safe for edge middleware)
+  const sealedCookie = request.cookies.get(SESSION_OPTIONS.cookieName)?.value;
+  let sessionUser: SessionData["user"] | undefined;
+
+  if (sealedCookie) {
+    try {
+      const data = await unsealData<SessionData>(sealedCookie, {
+        password: SESSION_OPTIONS.password as string,
+      });
+      sessionUser = data.user;
+    } catch {
+      // Invalid or expired cookie — treat as unauthenticated
+    }
+  }
+
+  if (!sessionUser) {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    return NextResponse.redirect(new URL("/login", request.url));
+  }
+
+  if (
+    sessionUser.must_change_password &&
+    !pathname.startsWith("/change-password") &&
+    !pathname.startsWith("/api/auth/change-password") &&
+    !pathname.startsWith("/api/auth/logout")
+  ) {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json(
+        { error: "Password change required", must_change_password: true },
+        { status: 403 }
+      );
+    }
+    return NextResponse.redirect(new URL("/change-password", request.url));
+  }
+
+  if (sessionUser.role === "ADMIN") {
+    if (SUPERADMIN_ONLY_PATHS.some((p) => pathname.startsWith(p))) {
+      if (pathname.startsWith("/api/")) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+      return NextResponse.redirect(new URL("/dashboard", request.url));
+    }
+  }
+
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+};

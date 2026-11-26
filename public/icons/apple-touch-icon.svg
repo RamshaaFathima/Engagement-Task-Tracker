@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Background circle -->
+  <circle cx="256" cy="256" r="256" fill="#B76E79"/>
+
+  <!-- Outer ring band -->
+  <circle cx="256" cy="256" r="148" fill="none" stroke="#FAF8F5" stroke-width="28"/>
+
+  <!-- Diamond shape (rotated square) -->
+  <polygon
+    points="256,120 320,200 256,290 192,200"
+    fill="#FAF8F5"
+    stroke="#96545F"
+    stroke-width="4"
+  />
+
+  <!-- Diamond facet lines -->
+  <line x1="192" y1="200" x2="256" y2="290" stroke="#EAE1DF" stroke-width="3"/>
+  <line x1="320" y1="200" x2="256" y2="290" stroke="#EAE1DF" stroke-width="3"/>
+  <line x1="192" y1="200" x2="256" y2="168" stroke="#EAE1DF" stroke-width="2"/>
+  <line x1="320" y1="200" x2="256" y2="168" stroke="#EAE1DF" stroke-width="2"/>
+  <line x1="220" y1="200" x2="256" y2="290" stroke="#EAE1DF" stroke-width="1.5" opacity="0.5"/>
+  <line x1="292" y1="200" x2="256" y2="290" stroke="#EAE1DF" stroke-width="1.5" opacity="0.5"/>
+
+  <!-- Ring band below diamond -->
+  <rect x="220" y="285" width="72" height="22" rx="4" fill="#FAF8F5"/>
+
+  <!-- Bottom ring arc hint -->
+  <path d="M 220 307 Q 256 340 292 307" fill="none" stroke="#FAF8F5" stroke-width="12" stroke-linecap="round"/>
+</svg>
