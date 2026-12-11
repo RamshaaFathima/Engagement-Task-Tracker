@@ -131,6 +131,8 @@ export async function POST(req: NextRequest) {
       role: user.role as "SUPERADMIN" | "ADMIN",
       must_change_password: user.must_change_password,
       session_version: user.session_version,
+      phone_number: user.phone_number ?? null,
+      phone_verified: user.phone_verified,
     };
     await session.save();
 

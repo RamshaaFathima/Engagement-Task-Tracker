@@ -4,13 +4,6 @@ import { SESSION_OPTIONS, type SessionData } from "@/lib/session";
 
 const PUBLIC_PATHS = ["/login", "/api/auth/login"];
 
-const SUPERADMIN_ONLY_PATHS = [
-  "/users",
-  "/headings",
-  "/settings",
-  "/api/users",
-];
-
 const STATIC_PATHS = [
   "/_next",
   "/icons",
@@ -20,6 +13,15 @@ const STATIC_PATHS = [
   "/offline.html",
 ];
 
+function isSuperadminOnlyPath(pathname: string): boolean {
+  if (["/users", "/headings", "/settings", "/activity"].some((p) => pathname.startsWith(p))) return true;
+  // /api/users (exact) and /api/users/[id] but NOT /api/users/assignable
+  if (pathname === "/api/users") return true;
+  if (pathname.startsWith("/api/users/") && pathname !== "/api/users/assignable") return true;
+  if (pathname.startsWith("/api/activity")) return true;
+  return false;
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -28,6 +30,11 @@ export async function middleware(request: NextRequest) {
   }
 
   if (PUBLIC_PATHS.some((p) => pathname.startsWith(p))) {
+    return NextResponse.next();
+  }
+
+  // Cron endpoints verify their own secret — skip session check
+  if (pathname.startsWith("/api/cron/")) {
     return NextResponse.next();
   }
 
@@ -68,8 +75,25 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL("/change-password", request.url));
   }
 
+  if (
+    sessionUser.phone_number &&
+    !sessionUser.phone_verified &&
+    !pathname.startsWith("/verify-phone") &&
+    !pathname.startsWith("/api/profile/phone") &&
+    !pathname.startsWith("/api/me") &&
+    !pathname.startsWith("/api/auth/logout")
+  ) {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json(
+        { error: "Phone verification required", phone_verification_required: true },
+        { status: 403 }
+      );
+    }
+    return NextResponse.redirect(new URL("/verify-phone", request.url));
+  }
+
   if (sessionUser.role === "ADMIN") {
-    if (SUPERADMIN_ONLY_PATHS.some((p) => pathname.startsWith(p))) {
+    if (isSuperadminOnlyPath(pathname)) {
       if (pathname.startsWith("/api/")) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       }

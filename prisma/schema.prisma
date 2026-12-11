@@ -32,6 +32,19 @@ enum EntityType {
   SUBTASK
 }
 
+enum ReminderOffset {
+  FIFTEEN_MIN
+  THIRTY_MIN
+  AT_9AM
+}
+
+enum ReminderStatus {
+  PENDING
+  SENT
+  FAILED
+  CANCELLED
+}
+
 model User {
   id                    String    @id @default(uuid()) @db.Uuid
   full_name             String    @db.VarChar(255)
@@ -46,7 +59,14 @@ model User {
   created_by            String?   @db.Uuid
   created_at            DateTime  @default(now())
   updated_at            DateTime  @updatedAt
-  last_login_at         DateTime?
+  last_login_at                 DateTime?
+  phone_number                  String?   @db.VarChar(20)
+  phone_verified                Boolean   @default(false)
+  phone_verification_code       String?   @db.VarChar(10)
+  phone_verification_expires_at DateTime?
+  phone_verification_attempts   Int       @default(0)
+  phone_verification_window     DateTime?
+  notifications_enabled         Boolean   @default(false)
 
   creator          User?              @relation("CreatedBy", fields: [created_by], references: [id])
   created_users    User[]             @relation("CreatedBy")
@@ -54,10 +74,12 @@ model User {
   headings_updated Heading[]          @relation("HUpdatedBy")
   tasks_created    Task[]             @relation("TCreatedBy")
   tasks_updated    Task[]             @relation("TUpdatedBy")
+  tasks_assigned   Task[]             @relation("TAssignedTo")
   subtasks_created Subtask[]          @relation("STCreatedBy")
   subtasks_updated Subtask[]          @relation("STUpdatedBy")
   version_changes  TaskVersionHistory[]
   activity_logs    ActivityLog[]
+  task_reminders   TaskReminder[]
 
   @@index([username])
   @@index([role])
@@ -91,21 +113,31 @@ model Task {
   description String?    @db.Text
   status      TaskStatus @default(NOT_STARTED)
   priority    Priority   @default(MEDIUM)
-  due_date    DateTime?  @db.Date
-  is_archived Boolean    @default(false)
-  created_by  String     @db.Uuid
-  updated_by  String?    @db.Uuid
-  created_at  DateTime   @default(now())
-  updated_at  DateTime   @updatedAt
+  due_date        DateTime?       @db.Date
+  is_archived     Boolean         @default(false)
+  display_order   Int             @default(0)
+  assigned_to     String?         @db.Uuid
+  scheduled_time   DateTime?
+  reminder_offset  ReminderOffset?
+  reminder_minutes Int?
+  created_by       String          @db.Uuid
+  updated_by      String?         @db.Uuid
+  created_at      DateTime        @default(now())
+  updated_at      DateTime        @updatedAt
 
-  heading  Heading  @relation(fields: [heading_id], references: [id])
-  creator  User     @relation("TCreatedBy", fields: [created_by], references: [id])
-  updater  User?    @relation("TUpdatedBy", fields: [updated_by], references: [id])
-  subtasks Subtask[]
+  heading   Heading        @relation(fields: [heading_id], references: [id])
+  creator   User           @relation("TCreatedBy", fields: [created_by], references: [id])
+  updater   User?          @relation("TUpdatedBy", fields: [updated_by], references: [id])
+  assignee  User?          @relation("TAssignedTo", fields: [assigned_to], references: [id])
+  subtasks  Subtask[]
+  reminders TaskReminder[]
 
   @@index([heading_id, is_archived])
+  @@index([heading_id, display_order])
   @@index([status])
   @@index([due_date])
+  @@index([assigned_to])
+  @@index([scheduled_time])
   @@map("tasks")
 }
 
@@ -166,4 +198,26 @@ model ActivityLog {
   @@index([action_type])
   @@index([created_at(sort: Desc)])
   @@map("activity_logs")
+}
+
+model TaskReminder {
+  id          String         @id @default(uuid()) @db.Uuid
+  task_id          String          @db.Uuid
+  user_id          String          @db.Uuid
+  remind_at        DateTime
+  offset_type      ReminderOffset?
+  reminder_minutes Int?
+  status           ReminderStatus  @default(PENDING)
+  sent_at     DateTime?
+  created_at  DateTime       @default(now())
+  updated_at  DateTime       @updatedAt
+
+  error_message String? @db.Text
+
+  task Task @relation(fields: [task_id], references: [id])
+  user User @relation(fields: [user_id], references: [id])
+
+  @@index([status, remind_at])
+  @@index([task_id])
+  @@map("task_reminders")
 }

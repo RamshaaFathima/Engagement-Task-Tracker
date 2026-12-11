@@ -91,6 +91,9 @@ export async function restoreVersion(
         status: restoreData.status as "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED" | "ON_HOLD",
         priority: restoreData.priority as "LOW" | "MEDIUM" | "HIGH" | "URGENT",
         due_date: restoreData.due_date ? new Date(restoreData.due_date as string) : null,
+        assigned_to: (restoreData.assigned_to as string | null) ?? null,
+        scheduled_time: restoreData.scheduled_time ? new Date(restoreData.scheduled_time as string) : null,
+        reminder_minutes: (restoreData.reminder_minutes as number | null) ?? null,
         updated_by: restoredBy,
       },
     });

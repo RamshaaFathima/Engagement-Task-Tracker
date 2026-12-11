@@ -10,7 +10,13 @@ import { VersionHistoryPanel } from "./VersionHistoryPanel"
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import {
   ChevronDown,
   ChevronRight,
@@ -21,9 +27,22 @@ import {
   History,
   Calendar,
   User,
+  Clock,
+  Bell,
+  Loader2,
+  Circle,
+  CheckCircle2,
+  PauseCircle,
+  PlayCircle,
+  UserPlus,
+  GripVertical,
 } from "lucide-react"
 import { formatDate, formatRelative, isOverdue, cn } from "@/lib/utils"
 import { toast } from "@/hooks/use-toast"
+import type { DraggableAttributes } from "@dnd-kit/core"
+// Use object to stay compatible with dnd-kit's internal SyntheticListenerMap
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type SyntheticListenerMap = Record<string, any>
 
 interface Subtask {
   id: string
@@ -49,6 +68,10 @@ interface Task {
   creator?: { full_name: string; username: string }
   updater?: { full_name: string; username: string } | null
   updated_at?: string
+  assigned_to?: string | null
+  assignee?: { id: string; full_name: string; username: string } | null
+  scheduled_time?: string | null
+  reminder_minutes?: number | null
 }
 
 interface Heading {
@@ -56,21 +79,74 @@ interface Heading {
   title: string
 }
 
+interface AssignableUser {
+  id: string
+  full_name: string
+  username: string
+}
+
 interface TaskCardProps {
   task: Task
   headings: Heading[]
   role: "SUPERADMIN" | "ADMIN"
+  currentUserId?: string
+  assignableUsers?: AssignableUser[]
+  dragListeners?: SyntheticListenerMap
+  dragAttributes?: DraggableAttributes
+  isDragging?: boolean
   onUpdate: (task: Task) => void
   onDelete: (id: string) => void
 }
 
-export function TaskCard({ task, headings, role, onUpdate, onDelete }: TaskCardProps) {
+const STATUS_OPTIONS = [
+  { value: "NOT_STARTED", label: "Not Started", Icon: Circle, color: "text-muted-grey" },
+  { value: "IN_PROGRESS", label: "In Progress", Icon: PlayCircle, color: "text-blue-500" },
+  { value: "COMPLETED", label: "Completed", Icon: CheckCircle2, color: "text-green-500" },
+  { value: "ON_HOLD", label: "On Hold", Icon: PauseCircle, color: "text-amber-500" },
+] as const
+
+function StatusIcon({ status }: { status: string }) {
+  const opt = STATUS_OPTIONS.find((s) => s.value === status)
+  if (!opt) return <Circle className="h-4 w-4 text-muted-grey" />
+  return <opt.Icon className={cn("h-4 w-4", opt.color)} />
+}
+
+function getInitials(name: string): string {
+  return name
+    .split(" ")
+    .map((n) => n[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2)
+}
+
+function formatScheduledTime(iso: string): string {
+  try {
+    return new Date(iso).toLocaleString("en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "UTC",
+    })
+  } catch {
+    return iso
+  }
+}
+
+export function TaskCard({
+  task, headings, role, currentUserId, assignableUsers = [],
+  dragListeners, dragAttributes, isDragging, onUpdate, onDelete,
+}: TaskCardProps) {
   const [expanded, setExpanded] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [addSubtaskOpen, setAddSubtaskOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [localSubtasks, setLocalSubtasks] = useState<Subtask[]>(task.subtasks)
+  const [statusUpdating, setStatusUpdating] = useState(false)
+  const [assignUpdating, setAssignUpdating] = useState(false)
 
   const completedCount = localSubtasks.filter((s) => s.status === "COMPLETED").length
   const totalSubtasks = localSubtasks.length
@@ -84,6 +160,52 @@ export function TaskCard({ task, headings, role, onUpdate, onDelete }: TaskCardP
     } else {
       const data = await res.json()
       toast({ title: "Error", description: data.error, variant: "destructive" })
+    }
+  }
+
+  async function handleStatusChange(newStatus: string) {
+    if (newStatus === task.status) return
+    setStatusUpdating(true)
+    try {
+      const res = await fetch(`/api/tasks/${task.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: newStatus }),
+      })
+      const data = await res.json()
+      if (res.ok) {
+        onUpdate(data.data as Task)
+        toast({ title: "Status updated" })
+      } else {
+        toast({ title: "Error", description: data.error, variant: "destructive" })
+      }
+    } catch {
+      toast({ title: "Error", description: "Failed to update status", variant: "destructive" })
+    } finally {
+      setStatusUpdating(false)
+    }
+  }
+
+  async function handleAssignChange(userId: string | null) {
+    if (userId === (task.assigned_to ?? null)) return
+    setAssignUpdating(true)
+    try {
+      const res = await fetch(`/api/tasks/${task.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ assigned_to: userId }),
+      })
+      const data = await res.json()
+      if (res.ok) {
+        onUpdate(data.data as Task)
+        toast({ title: userId ? "Task assigned" : "Assignment removed" })
+      } else {
+        toast({ title: "Error", description: data.error, variant: "destructive" })
+      }
+    } catch {
+      toast({ title: "Error", description: "Failed to update assignment", variant: "destructive" })
+    } finally {
+      setAssignUpdating(false)
     }
   }
 
@@ -107,11 +229,23 @@ export function TaskCard({ task, headings, role, onUpdate, onDelete }: TaskCardP
       <div className={cn(
         "rounded-xl border bg-white transition-shadow hover:shadow-sm",
         task.status === "COMPLETED" ? "border-green-100" : "border-rose-gold-border",
-        isOverdue(task.due_date) && task.status !== "COMPLETED" && "border-red-200"
+        isOverdue(task.due_date) && task.status !== "COMPLETED" && "border-red-200",
+        isDragging && "opacity-50 shadow-lg ring-2 ring-rose-gold-primary"
       )}>
         {/* Task header */}
         <div className="p-4">
           <div className="flex items-start gap-3">
+            {/* Drag handle */}
+            <button
+              {...dragListeners}
+              {...dragAttributes}
+              className="mt-0.5 shrink-0 text-muted-grey/40 hover:text-muted-grey transition-colors cursor-grab active:cursor-grabbing min-h-[44px] min-w-[20px] flex items-start justify-center touch-none"
+              tabIndex={-1}
+              aria-label="Drag to reorder"
+            >
+              <GripVertical className="h-4 w-4 mt-0.5" />
+            </button>
+
             <button
               onClick={() => setExpanded((v) => !v)}
               className="mt-0.5 shrink-0 text-muted-grey hover:text-charcoal transition-colors min-h-[44px] min-w-[24px] flex items-start justify-center"
@@ -152,9 +286,30 @@ export function TaskCard({ task, headings, role, onUpdate, onDelete }: TaskCardP
                   </span>
                 )}
 
+                {task.scheduled_time && (
+                  <span className="flex items-center gap-1 text-xs text-muted-grey">
+                    <Clock className="h-3 w-3" />
+                    {formatScheduledTime(task.scheduled_time)} UTC
+                    {task.reminder_minutes && (
+                      <span className="text-rose-gold-primary flex items-center gap-0.5">
+                        <Bell className="h-3 w-3" /> reminder set
+                      </span>
+                    )}
+                  </span>
+                )}
+
                 {totalSubtasks > 0 && (
                   <span className="text-xs text-muted-grey">
                     {completedCount}/{totalSubtasks} subtasks
+                  </span>
+                )}
+
+                {task.assignee && (
+                  <span className="flex items-center gap-1 text-xs text-muted-grey">
+                    <span className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-rose-gold-blush text-[9px] font-semibold text-rose-gold-primary shrink-0">
+                      {getInitials(task.assignee.full_name)}
+                    </span>
+                    {task.assignee.id === currentUserId ? "You" : task.assignee.full_name}
                   </span>
                 )}
 
@@ -173,6 +328,90 @@ export function TaskCard({ task, headings, role, onUpdate, onDelete }: TaskCardP
               )}
             </div>
 
+            {/* Quick assign button */}
+            {assignableUsers.length > 0 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className={cn(
+                      "h-8 w-8 shrink-0",
+                      task.assignee && "text-rose-gold-primary"
+                    )}
+                    disabled={assignUpdating}
+                    title={task.assignee ? `Assigned to ${task.assignee.full_name}` : "Assign task"}
+                  >
+                    {assignUpdating ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <UserPlus className="h-4 w-4" />
+                    )}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                  <DropdownMenuLabel className="text-xs text-muted-grey font-normal">
+                    Assign to
+                  </DropdownMenuLabel>
+                  <DropdownMenuItem
+                    onClick={() => handleAssignChange(null)}
+                    className={!task.assigned_to ? "font-medium text-rose-gold-primary" : ""}
+                  >
+                    <User className="h-4 w-4" />
+                    Unassigned
+                  </DropdownMenuItem>
+                  {assignableUsers.map((u) => (
+                    <DropdownMenuItem
+                      key={u.id}
+                      onClick={() => handleAssignChange(u.id)}
+                      className={task.assigned_to === u.id ? "font-medium text-rose-gold-primary" : ""}
+                    >
+                      <span className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-rose-gold-blush text-[9px] font-semibold text-rose-gold-primary shrink-0">
+                        {getInitials(u.full_name)}
+                      </span>
+                      {u.full_name}
+                      {u.id === currentUserId ? " (You)" : ""}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+
+            {/* Quick status change button */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 shrink-0"
+                  disabled={statusUpdating}
+                  title="Change status"
+                >
+                  {statusUpdating ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <StatusIcon status={task.status} />
+                  )}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuLabel className="text-xs text-muted-grey font-normal">
+                  Change status
+                </DropdownMenuLabel>
+                {STATUS_OPTIONS.map((opt) => (
+                  <DropdownMenuItem
+                    key={opt.value}
+                    onClick={() => handleStatusChange(opt.value)}
+                    className={task.status === opt.value ? "font-medium text-rose-gold-primary" : ""}
+                  >
+                    <opt.Icon className={cn("h-4 w-4", opt.color)} />
+                    {opt.label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            {/* More actions menu */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0">
@@ -242,6 +481,7 @@ export function TaskCard({ task, headings, role, onUpdate, onDelete }: TaskCardP
         onOpenChange={setEditOpen}
         headings={headings}
         task={task as any}
+        currentUserId={currentUserId}
         onSuccess={(updated) => onUpdate(updated as Task)}
       />
 

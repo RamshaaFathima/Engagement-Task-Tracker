@@ -77,6 +77,8 @@ export async function POST(req: NextRequest) {
       ...session.user,
       must_change_password: false,
       session_version: updatedUser.session_version,
+      phone_number: updatedUser.phone_number ?? null,
+      phone_verified: updatedUser.phone_verified,
     };
     await session.save();
 

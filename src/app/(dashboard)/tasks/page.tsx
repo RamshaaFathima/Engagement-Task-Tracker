@@ -1,21 +1,32 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
+import {
+  DndContext,
+  closestCenter,
+  PointerSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+  DragEndEvent,
+} from "@dnd-kit/core"
+import {
+  SortableContext,
+  useSortable,
+  verticalListSortingStrategy,
+  arrayMove,
+} from "@dnd-kit/sortable"
+import { CSS } from "@dnd-kit/utilities"
 import { PageHeader } from "@/components/shared/PageHeader"
 import { HeadingCard } from "@/components/tasks/HeadingCard"
+import { TaskCard } from "@/components/tasks/TaskCard"
 import { EmptyState } from "@/components/shared/EmptyState"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Plus, Search, Bookmark, SlidersHorizontal } from "lucide-react"
+import { Plus, Search, Bookmark, User } from "lucide-react"
 import { toast } from "@/hooks/use-toast"
+import { cn } from "@/lib/utils"
 
 interface Subtask {
   id: string
@@ -37,10 +48,15 @@ interface Task {
   priority: string
   due_date?: string | null
   heading_id: string
+  display_order?: number
   subtasks: Subtask[]
   creator?: { full_name: string; username: string }
   updater?: { full_name: string; username: string } | null
   updated_at?: string
+  assigned_to?: string | null
+  assignee?: { id: string; full_name: string; username: string } | null
+  scheduled_time?: string | null
+  reminder_minutes?: number | null
 }
 
 interface Heading {
@@ -53,25 +69,89 @@ interface Heading {
 
 type UserRole = "SUPERADMIN" | "ADMIN"
 
-// Get user role from DOM/session - we'll pass it via a data attribute
-async function getUserRole(): Promise<UserRole> {
-  try {
-    const res = await fetch("/api/me")
-    if (res.ok) {
-      const data = await res.json()
-      return data.role
-    }
-  } catch {}
-  return "ADMIN"
+// Sortable wrapper for each HeadingCard
+function SortableHeadingCard({
+  heading,
+  allHeadings,
+  role,
+  currentUserId,
+  assignableUsers,
+  onHeadingArchive,
+  onTaskUpdate,
+  onTaskDelete,
+  onTaskCreate,
+}: {
+  heading: Heading
+  allHeadings: { id: string; title: string }[]
+  role: UserRole
+  currentUserId: string
+  assignableUsers: { id: string; full_name: string; username: string }[]
+  onHeadingArchive: (id: string) => void
+  onTaskUpdate: (task: Task) => void
+  onTaskDelete: (id: string) => void
+  onTaskCreate: (task: Task) => void
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: heading.id })
+  const style = { transform: CSS.Transform.toString(transform), transition }
+
+  return (
+    <div ref={setNodeRef} style={style}>
+      <HeadingCard
+        heading={heading}
+        allHeadings={allHeadings}
+        role={role}
+        currentUserId={currentUserId}
+        dragListeners={role === "SUPERADMIN" ? listeners : undefined}
+        dragAttributes={role === "SUPERADMIN" ? attributes : undefined}
+        isDragging={isDragging}
+        onHeadingArchive={onHeadingArchive}
+        onTaskUpdate={onTaskUpdate}
+        onTaskDelete={onTaskDelete}
+        onTaskCreate={onTaskCreate}
+      />
+    </div>
+  )
 }
 
 export default function TasksPage() {
   const [headings, setHeadings] = useState<Heading[]>([])
   const [loading, setLoading] = useState(true)
   const [role, setRole] = useState<UserRole>("ADMIN")
+  const [currentUserId, setCurrentUserId] = useState("")
   const [search, setSearch] = useState("")
-  const [statusFilter, setStatusFilter] = useState("all")
-  const [priorityFilter, setPriorityFilter] = useState("all")
+  const [assignedToMe, setAssignedToMe] = useState(false)
+  const [assignableUsers, setAssignableUsers] = useState<{ id: string; full_name: string; username: string }[]>([])
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } })
+  )
+
+  const saveHeadingOrder = useCallback(async (ordered: Heading[]) => {
+    try {
+      await fetch("/api/headings/reorder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          headings: ordered.map((h, i) => ({ id: h.id, display_order: i })),
+        }),
+      })
+    } catch {
+      // silent — order re-syncs on next fetch
+    }
+  }, [])
+
+  function handleHeadingDragEnd(event: DragEndEvent) {
+    const { active, over } = event
+    if (!over || active.id === over.id) return
+    setHeadings((prev) => {
+      const oldIndex = prev.findIndex((h) => h.id === active.id)
+      const newIndex = prev.findIndex((h) => h.id === over.id)
+      const reordered = arrayMove(prev, oldIndex, newIndex)
+      saveHeadingOrder(reordered)
+      return reordered
+    })
+  }
 
   const fetchData = useCallback(async () => {
     setLoading(true)
@@ -109,8 +189,17 @@ export default function TasksPage() {
 
   useEffect(() => {
     fetchData()
-    // Get role from session
-    fetch("/api/me").then(r => r.json()).then(d => { if (d.role) setRole(d.role) }).catch(() => {})
+    fetch("/api/me")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.role) setRole(d.role)
+        if (d.id) setCurrentUserId(d.id)
+      })
+      .catch(() => {})
+    fetch("/api/users/assignable")
+      .then((r) => r.json())
+      .then((d) => { if (d.data) setAssignableUsers(d.data) })
+      .catch(() => {})
   }, [fetchData])
 
   function handleTaskUpdate(task: Task) {
@@ -145,19 +234,27 @@ export default function TasksPage() {
     setHeadings((prev) => prev.filter((h) => h.id !== id))
   }
 
-  // Filter logic
+  // When searching: flat list of matching tasks across all headings
+  const searchQuery = search.trim().toLowerCase()
+  const flatSearchResults = searchQuery
+    ? headings.flatMap((h) =>
+        h.tasks
+          .filter((t) => {
+            const matchSearch =
+              t.title.toLowerCase().includes(searchQuery) ||
+              (t.description?.toLowerCase().includes(searchQuery) ?? false)
+            const matchAssigned = !assignedToMe || t.assigned_to === currentUserId
+            return matchSearch && matchAssigned
+          })
+          .map((t) => ({ task: t, headingTitle: h.title }))
+      )
+    : []
+
+  // When not searching: grouped view filtered by assigned-to-me only
   const filteredHeadings = headings.map((h) => ({
     ...h,
-    tasks: h.tasks.filter((t) => {
-      const matchSearch =
-        !search ||
-        t.title.toLowerCase().includes(search.toLowerCase()) ||
-        t.description?.toLowerCase().includes(search.toLowerCase())
-      const matchStatus = statusFilter === "all" || t.status === statusFilter
-      const matchPriority = priorityFilter === "all" || t.priority === priorityFilter
-      return matchSearch && matchStatus && matchPriority
-    }),
-  })).filter((h) => h.tasks.length > 0 || (!search && statusFilter === "all" && priorityFilter === "all"))
+    tasks: h.tasks.filter((t) => !assignedToMe || t.assigned_to === currentUserId),
+  })).filter((h) => h.tasks.length > 0 || !assignedToMe)
 
   if (loading) {
     return (
@@ -187,8 +284,8 @@ export default function TasksPage() {
         description="Manage all wedding tasks and subtasks"
       />
 
-      {/* Filters */}
-      <div className="flex flex-wrap gap-2">
+      {/* Global filters */}
+      <div className="flex flex-wrap gap-2 items-center">
         <div className="relative flex-1 min-w-[180px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-grey" />
           <Input
@@ -199,43 +296,63 @@ export default function TasksPage() {
           />
         </div>
 
-        <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="h-9 w-36">
-            <SelectValue placeholder="Status" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All statuses</SelectItem>
-            <SelectItem value="NOT_STARTED">Not Started</SelectItem>
-            <SelectItem value="IN_PROGRESS">In Progress</SelectItem>
-            <SelectItem value="COMPLETED">Completed</SelectItem>
-            <SelectItem value="ON_HOLD">On Hold</SelectItem>
-          </SelectContent>
-        </Select>
-
-        <Select value={priorityFilter} onValueChange={setPriorityFilter}>
-          <SelectTrigger className="h-9 w-36">
-            <SelectValue placeholder="Priority" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All priorities</SelectItem>
-            <SelectItem value="LOW">Low</SelectItem>
-            <SelectItem value="MEDIUM">Medium</SelectItem>
-            <SelectItem value="HIGH">High</SelectItem>
-            <SelectItem value="URGENT">Urgent</SelectItem>
-          </SelectContent>
-        </Select>
+        {currentUserId && (
+          <button
+            onClick={() => setAssignedToMe((v) => !v)}
+            className={cn(
+              "flex items-center gap-1.5 h-9 px-3 rounded-lg border text-sm transition-colors",
+              assignedToMe
+                ? "bg-rose-gold-primary text-white border-rose-gold-primary font-medium"
+                : "bg-white text-muted-grey border-rose-gold-border hover:border-rose-gold-primary hover:text-charcoal"
+            )}
+          >
+            <User className="h-3.5 w-3.5" />
+            Assigned to me
+          </button>
+        )}
       </div>
 
-      {filteredHeadings.length === 0 ? (
+      {searchQuery ? (
+        flatSearchResults.length === 0 ? (
+          <EmptyState
+            icon={Search}
+            title="No tasks found"
+            description={`No tasks match "${search}"`}
+          />
+        ) : (
+          <div className="space-y-1.5">
+            <p className="text-xs text-muted-grey px-1">
+              {flatSearchResults.length} result{flatSearchResults.length !== 1 ? "s" : ""} for &ldquo;{search}&rdquo;
+            </p>
+            {flatSearchResults.map(({ task, headingTitle }) => (
+              <div key={task.id}>
+                <p className="text-xs text-muted-grey mb-1 pl-1 flex items-center gap-1">
+                  <Bookmark className="h-3 w-3" />
+                  {headingTitle}
+                </p>
+                <TaskCard
+                  task={task}
+                  headings={headings.map((h) => ({ id: h.id, title: h.title }))}
+                  role={role}
+                  currentUserId={currentUserId}
+                  assignableUsers={assignableUsers}
+                  onUpdate={handleTaskUpdate}
+                  onDelete={handleTaskDelete}
+                />
+              </div>
+            ))}
+          </div>
+        )
+      ) : filteredHeadings.length === 0 ? (
         <EmptyState
           icon={Bookmark}
-          title={headings.length === 0 ? "No headings yet" : "No tasks match your filters"}
+          title={headings.length === 0 ? "No headings yet" : "No tasks assigned to you"}
           description={
             headings.length === 0
               ? role === "SUPERADMIN"
                 ? "Create a heading to start organising tasks"
                 : "No tasks have been set up yet"
-              : "Try adjusting your search or filters"
+              : "No tasks are currently assigned to you"
           }
           action={
             role === "SUPERADMIN" && headings.length === 0 ? (
@@ -246,20 +363,33 @@ export default function TasksPage() {
           }
         />
       ) : (
-        <div className="space-y-4">
-          {filteredHeadings.map((heading) => (
-            <HeadingCard
-              key={heading.id}
-              heading={heading}
-              allHeadings={headings.map((h) => ({ id: h.id, title: h.title }))}
-              role={role}
-              onHeadingArchive={handleHeadingArchive}
-              onTaskUpdate={handleTaskUpdate}
-              onTaskDelete={handleTaskDelete}
-              onTaskCreate={handleTaskCreate}
-            />
-          ))}
-        </div>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={handleHeadingDragEnd}
+        >
+          <SortableContext
+            items={filteredHeadings.map((h) => h.id)}
+            strategy={verticalListSortingStrategy}
+          >
+            <div className="space-y-4">
+              {filteredHeadings.map((heading) => (
+                <SortableHeadingCard
+                  key={heading.id}
+                  heading={heading}
+                  allHeadings={headings.map((h) => ({ id: h.id, title: h.title }))}
+                  role={role}
+                  currentUserId={currentUserId}
+                  assignableUsers={assignableUsers}
+                  onHeadingArchive={handleHeadingArchive}
+                  onTaskUpdate={handleTaskUpdate}
+                  onTaskDelete={handleTaskDelete}
+                  onTaskCreate={handleTaskCreate}
+                />
+              ))}
+            </div>
+          </SortableContext>
+        </DndContext>
       )}
     </div>
   )

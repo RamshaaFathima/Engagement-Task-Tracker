@@ -15,7 +15,9 @@ import {
   Clock,
   ShieldCheck,
   CheckCircle2,
+  MessageSquare,
 } from "lucide-react"
+import { WahaCard } from "@/components/settings/WahaCard"
 
 export default async function SettingsPage() {
   const user = await getCurrentUser()
@@ -32,6 +34,25 @@ export default async function SettingsPage() {
           Application configuration and system information
         </p>
       </div>
+
+      {/* WhatsApp (WAHA) */}
+      <Card className="border-rose-gold-border bg-white">
+        <CardHeader className="pb-3">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-full bg-rose-gold-blush flex items-center justify-center shrink-0">
+              <MessageSquare className="h-4 w-4 text-rose-gold-primary" />
+            </div>
+            <div>
+              <CardTitle className="text-base">WhatsApp (WAHA)</CardTitle>
+              <CardDescription className="text-xs">Self-hosted WhatsApp API for reminders and OTP</CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <Separator className="mb-4" />
+        <CardContent>
+          <WahaCard />
+        </CardContent>
+      </Card>
 
       {/* App Info */}
       <Card className="border-rose-gold-border bg-white">

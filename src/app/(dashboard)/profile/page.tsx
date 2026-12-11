@@ -23,6 +23,8 @@ import {
   Loader2,
   CheckCircle2,
   XCircle,
+  Smartphone,
+  Phone,
 } from "lucide-react"
 
 interface Me {
@@ -30,6 +32,9 @@ interface Me {
   username: string
   full_name: string
   role: "SUPERADMIN" | "ADMIN"
+  phone_number?: string | null
+  phone_verified?: boolean
+  notifications_enabled?: boolean
 }
 
 interface PasswordForm {
@@ -76,12 +81,30 @@ export default function ProfilePage() {
   const [formError, setFormError] = useState("")
   const [changeSuccess, setChangeSuccess] = useState(false)
 
+  // Phone verification state
+  const [phoneStep, setPhoneStep] = useState<"idle" | "sent" | "verified">("idle")
+  const [phoneInput, setPhoneInput] = useState("")
+  const [codeInput, setCodeInput] = useState("")
+  const [phoneError, setPhoneError] = useState("")
+  const [phoneSending, setPhoneSending] = useState(false)
+
   const strength = checkStrength(form.new_password)
 
   useEffect(() => {
     fetch("/api/me")
       .then((r) => r.json())
-      .then((d) => { if (d.id) setUser(d) })
+      .then((d) => {
+        if (d.id) {
+          setUser(d)
+          if (d.phone_verified) {
+            setPhoneStep("verified")
+            setPhoneInput(d.phone_number ?? "")
+          } else if (d.phone_number) {
+            setPhoneStep("sent")
+            setPhoneInput(d.phone_number)
+          }
+        }
+      })
       .catch(() => {})
       .finally(() => setLoadingUser(false))
   }, [])
@@ -133,6 +156,55 @@ export default function ProfilePage() {
     }
   }
 
+  async function handleSendOtp(e: React.FormEvent) {
+    e.preventDefault()
+    setPhoneError("")
+    setPhoneSending(true)
+    try {
+      const res = await fetch("/api/profile/phone", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone_number: phoneInput }),
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        setPhoneError(data.error ?? "Failed to send code")
+        return
+      }
+      setPhoneStep("sent")
+      toast({ title: "Verification code sent", description: "Check your WhatsApp for the 6-digit code." })
+    } catch {
+      setPhoneError("Network error. Please try again.")
+    } finally {
+      setPhoneSending(false)
+    }
+  }
+
+  async function handleVerifyOtp(e: React.FormEvent) {
+    e.preventDefault()
+    setPhoneError("")
+    setPhoneSending(true)
+    try {
+      const res = await fetch("/api/profile/phone/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: codeInput }),
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        setPhoneError(data.error ?? "Invalid code")
+        return
+      }
+      setPhoneStep("verified")
+      setUser((u) => u ? { ...u, phone_number: phoneInput, phone_verified: true, notifications_enabled: true } : u)
+      toast({ title: "WhatsApp verified!", description: "WhatsApp notifications are now enabled." })
+    } catch {
+      setPhoneError("Network error. Please try again.")
+    } finally {
+      setPhoneSending(false)
+    }
+  }
+
   if (loadingUser) {
     return (
       <div className="space-y-4 max-w-lg">
@@ -178,6 +250,108 @@ export default function ProfilePage() {
             </>
           ) : (
             <p className="text-sm text-muted-grey">Could not load user info.</p>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Phone Number Card */}
+      <Card className="border-rose-gold-border bg-white">
+        <CardHeader className="pb-3">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-full bg-rose-gold-blush flex items-center justify-center shrink-0">
+              <Smartphone className="h-4 w-4 text-rose-gold-primary" />
+            </div>
+            <div>
+              <CardTitle className="text-base">WhatsApp number</CardTitle>
+              <CardDescription className="text-xs mt-0.5">
+                Verify your number to receive WhatsApp task reminders
+              </CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <Separator className="mb-4" />
+        <CardContent>
+          {phoneStep === "verified" ? (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 text-sm text-green-700 bg-green-50 border border-green-100 rounded-lg px-3 py-2">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>
+                  <span className="font-medium">{phoneInput}</span> — verified, WhatsApp notifications enabled
+                </span>
+              </div>
+              <button
+                onClick={() => { setPhoneStep("idle"); setPhoneInput(""); setCodeInput(""); setPhoneError("") }}
+                className="text-xs text-rose-gold-primary hover:underline"
+              >
+                Change number
+              </button>
+            </div>
+          ) : phoneStep === "sent" ? (
+            <div className="space-y-3">
+              <p className="text-sm text-muted-grey">
+                Code sent to <span className="font-medium text-charcoal">{phoneInput}</span>. Enter the 6-digit code below.
+              </p>
+              <form onSubmit={handleVerifyOtp} className="space-y-3">
+                <Input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  placeholder="123456"
+                  value={codeInput}
+                  onChange={(e) => setCodeInput(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  className="text-center text-lg tracking-widest"
+                  disabled={phoneSending}
+                />
+                {phoneError && (
+                  <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">{phoneError}</p>
+                )}
+                <div className="flex gap-2">
+                  <Button type="submit" disabled={phoneSending || codeInput.length !== 6} className="flex-1">
+                    {phoneSending ? <><Loader2 className="h-4 w-4 animate-spin mr-1" /> Verifying…</> : "Verify"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={phoneSending}
+                    onClick={() => { setPhoneStep("idle"); setCodeInput(""); setPhoneError("") }}
+                  >
+                    Change number
+                  </Button>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSendOtp as any}
+                  disabled={phoneSending}
+                  className="text-xs text-rose-gold-primary hover:underline disabled:opacity-50"
+                >
+                  Resend code
+                </button>
+              </form>
+            </div>
+          ) : (
+            <form onSubmit={handleSendOtp} className="space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="phone-input" className="flex items-center gap-1.5">
+                  <Phone className="h-3.5 w-3.5" />
+                  WhatsApp number (E.164 format)
+                </Label>
+                <Input
+                  id="phone-input"
+                  type="tel"
+                  placeholder="+919876543210"
+                  value={phoneInput}
+                  onChange={(e) => setPhoneInput(e.target.value)}
+                  disabled={phoneSending}
+                />
+                <p className="text-xs text-muted-grey">Include country code, e.g. +91 for India</p>
+              </div>
+              {phoneError && (
+                <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">{phoneError}</p>
+              )}
+              <Button type="submit" disabled={phoneSending || !phoneInput} className="w-full">
+                {phoneSending ? <><Loader2 className="h-4 w-4 animate-spin mr-1" /> Sending…</> : "Send verification code"}
+              </Button>
+            </form>
           )}
         </CardContent>
       </Card>

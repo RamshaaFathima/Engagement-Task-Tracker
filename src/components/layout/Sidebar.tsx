@@ -31,7 +31,6 @@ const NAV_ITEMS: NavItemConfig[] = [
   { href: "/users", label: "User Management", icon: Users, roles: ["SUPERADMIN"] },
   { href: "/activity", label: "Activity Logs", icon: Activity, roles: ["SUPERADMIN"] },
   { href: "/settings", label: "Settings", icon: Settings, roles: ["SUPERADMIN"] },
-  { href: "/activity", label: "My Activity", icon: Activity, roles: ["ADMIN"] },
   { href: "/profile", label: "Profile", icon: User, roles: ["ADMIN"] },
 ]
 

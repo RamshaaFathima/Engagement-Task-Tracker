@@ -10,6 +10,9 @@ export const createTaskSchema = z.object({
   status: z.enum(taskStatusValues).default("NOT_STARTED"),
   priority: z.enum(priorityValues).default("MEDIUM"),
   due_date: z.string().optional().nullable(),
+  assigned_to: z.string().uuid().optional().nullable(),
+  scheduled_time: z.string().datetime().optional().nullable(),
+  reminder_minutes: z.number().int().min(1).optional().nullable(),
 });
 
 export const updateTaskSchema = z.object({
@@ -18,6 +21,9 @@ export const updateTaskSchema = z.object({
   status: z.enum(taskStatusValues).optional(),
   priority: z.enum(priorityValues).optional(),
   due_date: z.string().optional().nullable(),
+  assigned_to: z.string().uuid().optional().nullable(),
+  scheduled_time: z.string().datetime().optional().nullable(),
+  reminder_minutes: z.number().int().min(1).optional().nullable(),
 });
 
 export const createSubtaskSchema = z.object({

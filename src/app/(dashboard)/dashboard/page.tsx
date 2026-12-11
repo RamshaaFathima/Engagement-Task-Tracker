@@ -15,7 +15,11 @@ import {
   Bookmark,
   Plus,
   Activity,
+  ClipboardList,
+  Bell,
+  PieChart as PieChartIcon,
 } from "lucide-react";
+import { TaskStatusChart } from "@/components/dashboard/TaskStatusChart";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { formatRelative, isOverdue } from "@/lib/utils";
@@ -44,6 +48,8 @@ async function SuperadminDashboard({ user }: { user: { id: string; full_name: st
     completedTasks,
     inProgressTasks,
     recentActivity,
+    myTodos,
+    statusGroups,
   ] = await Promise.all([
     prisma.user.count({ where: { role: "ADMIN" } }),
     prisma.user.count({ where: { role: "ADMIN", is_active: true } }),
@@ -57,7 +63,29 @@ async function SuperadminDashboard({ user }: { user: { id: string; full_name: st
       orderBy: { created_at: "desc" },
       include: { user: { select: { full_name: true, username: true, role: true } } },
     }),
+    prisma.task.findMany({
+      where: {
+        assigned_to: user.id,
+        is_archived: false,
+        status: { notIn: ["COMPLETED"] },
+      },
+      orderBy: [
+        { scheduled_time: { sort: "asc", nulls: "last" } },
+        { due_date: { sort: "asc", nulls: "last" } },
+      ],
+      take: 10,
+      include: {
+        heading: { select: { title: true } },
+      },
+    }),
+    prisma.task.groupBy({
+      by: ["status"],
+      where: { is_archived: false },
+      _count: { status: true },
+    }),
   ]);
+
+  const statusBreakdown = statusGroups.map((g) => ({ status: g.status, count: g._count.status }));
 
   const overdueTasks = await prisma.task.count({
     where: {
@@ -118,6 +146,67 @@ async function SuperadminDashboard({ user }: { user: { id: string; full_name: st
           </Link>
         ))}
       </div>
+
+      {/* Task breakdown chart */}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-medium flex items-center gap-2">
+            <PieChartIcon className="h-4 w-4 text-rose-gold-primary" />
+            Task Breakdown
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <TaskStatusChart data={statusBreakdown} />
+        </CardContent>
+      </Card>
+
+      {/* My To-Do */}
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-sm font-medium flex items-center gap-2">
+              <ClipboardList className="h-4 w-4 text-rose-gold-primary" />
+              My To-Do {myTodos.length > 0 && <span className="text-muted-grey font-normal">({myTodos.length})</span>}
+            </CardTitle>
+            <Link href="/tasks">
+              <Button variant="ghost" size="sm" className="text-xs">View all</Button>
+            </Link>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {myTodos.length === 0 ? (
+            <p className="text-sm text-muted-grey text-center py-3">No tasks assigned to you</p>
+          ) : (
+            <div className="space-y-2">
+              {(myTodos as Array<{ id: string; title: string; status: string; due_date: Date | null; scheduled_time: Date | null; reminder_minutes: number | null; heading: { title: string } }>).map((task) => (
+                <Link key={task.id} href="/tasks">
+                  <div className="flex items-start justify-between p-3 rounded-lg hover:bg-rose-gold-blush transition-colors">
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-charcoal truncate">{task.title}</p>
+                      <p className="text-xs text-muted-grey">{task.heading.title}</p>
+                      {task.scheduled_time && (
+                        <p className="text-xs text-muted-grey flex items-center gap-1 mt-0.5">
+                          <Clock className="h-3 w-3" />
+                          {new Date(task.scheduled_time).toLocaleString("en-GB", {
+                            day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC",
+                          })} UTC
+                          {task.reminder_minutes && <Bell className="h-3 w-3 text-rose-gold-primary ml-0.5" />}
+                        </p>
+                      )}
+                    </div>
+                    <Badge
+                      variant="secondary"
+                      className="ml-3 shrink-0 text-xs capitalize"
+                    >
+                      {task.status.replace("_", " ").toLowerCase()}
+                    </Badge>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Task completion */}
       <Card>
@@ -199,6 +288,8 @@ async function AdminDashboard({ user }: { user: { id: string; full_name: string 
     completedTasks,
     inProgressTasks,
     upcomingTasks,
+    myTodos,
+    statusGroups,
   ] = await Promise.all([
     prisma.task.count({ where: { is_archived: false } }),
     prisma.task.count({ where: { status: "COMPLETED", is_archived: false } }),
@@ -218,7 +309,29 @@ async function AdminDashboard({ user }: { user: { id: string; full_name: string 
         heading: { select: { title: true } },
       },
     }),
+    prisma.task.findMany({
+      where: {
+        assigned_to: user.id,
+        is_archived: false,
+        status: { notIn: ["COMPLETED"] },
+      },
+      orderBy: [
+        { scheduled_time: { sort: "asc", nulls: "last" } },
+        { due_date: { sort: "asc", nulls: "last" } },
+      ],
+      take: 10,
+      include: {
+        heading: { select: { title: true } },
+      },
+    }),
+    prisma.task.groupBy({
+      by: ["status"],
+      where: { is_archived: false },
+      _count: { status: true },
+    }),
   ]);
+
+  const statusBreakdown = statusGroups.map((g) => ({ status: g.status, count: g._count.status }));
 
   const overdueTasks = await prisma.task.count({
     where: {
@@ -268,6 +381,67 @@ async function AdminDashboard({ user }: { user: { id: string; full_name: string 
           </Card>
         ))}
       </div>
+
+      {/* Task breakdown chart */}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-medium flex items-center gap-2">
+            <PieChartIcon className="h-4 w-4 text-rose-gold-primary" />
+            Task Breakdown
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <TaskStatusChart data={statusBreakdown} />
+        </CardContent>
+      </Card>
+
+      {/* My To-Do */}
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-sm font-medium flex items-center gap-2">
+              <ClipboardList className="h-4 w-4 text-rose-gold-primary" />
+              My To-Do {myTodos.length > 0 && <span className="text-muted-grey font-normal">({myTodos.length})</span>}
+            </CardTitle>
+            <Link href="/tasks">
+              <Button variant="ghost" size="sm" className="text-xs">View all</Button>
+            </Link>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {myTodos.length === 0 ? (
+            <p className="text-sm text-muted-grey text-center py-3">No tasks assigned to you</p>
+          ) : (
+            <div className="space-y-2">
+              {(myTodos as Array<{ id: string; title: string; status: string; due_date: Date | null; scheduled_time: Date | null; reminder_minutes: number | null; heading: { title: string } }>).map((task) => (
+                <Link key={task.id} href="/tasks">
+                  <div className="flex items-start justify-between p-3 rounded-lg hover:bg-rose-gold-blush transition-colors">
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-charcoal truncate">{task.title}</p>
+                      <p className="text-xs text-muted-grey">{task.heading.title}</p>
+                      {task.scheduled_time && (
+                        <p className="text-xs text-muted-grey flex items-center gap-1 mt-0.5">
+                          <Clock className="h-3 w-3" />
+                          {new Date(task.scheduled_time).toLocaleString("en-GB", {
+                            day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC",
+                          })} UTC
+                          {task.reminder_minutes && <Bell className="h-3 w-3 text-rose-gold-primary ml-0.5" />}
+                        </p>
+                      )}
+                    </div>
+                    <Badge
+                      variant="secondary"
+                      className="ml-3 shrink-0 text-xs capitalize"
+                    >
+                      {task.status.replace("_", " ").toLowerCase()}
+                    </Badge>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Upcoming deadlines */}
       {upcomingTasks.length > 0 && (

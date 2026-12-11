@@ -9,6 +9,8 @@ export interface SessionUser {
   role: "SUPERADMIN" | "ADMIN";
   must_change_password: boolean;
   session_version: number;
+  phone_number: string | null;
+  phone_verified: boolean;
 }
 
 export interface SessionData {
