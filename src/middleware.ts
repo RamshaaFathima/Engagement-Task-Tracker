@@ -75,23 +75,6 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL("/change-password", request.url));
   }
 
-  if (
-    sessionUser.phone_number &&
-    !sessionUser.phone_verified &&
-    !pathname.startsWith("/verify-phone") &&
-    !pathname.startsWith("/api/profile/phone") &&
-    !pathname.startsWith("/api/me") &&
-    !pathname.startsWith("/api/auth/logout")
-  ) {
-    if (pathname.startsWith("/api/")) {
-      return NextResponse.json(
-        { error: "Phone verification required", phone_verification_required: true },
-        { status: 403 }
-      );
-    }
-    return NextResponse.redirect(new URL("/verify-phone", request.url));
-  }
-
   if (sessionUser.role === "ADMIN") {
     if (isSuperadminOnlyPath(pathname)) {
       if (pathname.startsWith("/api/")) {

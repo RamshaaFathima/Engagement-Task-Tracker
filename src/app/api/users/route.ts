@@ -79,8 +79,6 @@ export async function POST(req: NextRequest) {
           is_active: true,
           must_change_password: true,
           created_by: user.id,
-          phone_number: data.phone_number,
-          phone_verified: false,
         },
         select: {
           id: true,

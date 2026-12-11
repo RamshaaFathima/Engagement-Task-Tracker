@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Loader2, Smartphone } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -8,47 +8,47 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 
-type Step = "idle" | "sent" | "verifying"
+type Step = "enter-phone" | "enter-code"
 
 export default function VerifyPhonePage() {
   const router = useRouter()
-  const [phoneNumber, setPhoneNumber] = useState<string | null>(null)
-  const [step, setStep] = useState<Step>("idle")
+  const [step, setStep] = useState<Step>("enter-phone")
+  const [phoneNumber, setPhoneNumber] = useState("")
   const [code, setCode] = useState("")
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
   const [countdown, setCountdown] = useState(0)
 
-  useEffect(() => {
-    fetch("/api/me")
-      .then((r) => r.json())
-      .then((d) => setPhoneNumber(d.phone_number ?? null))
-      .catch(() => {})
-  }, [])
-
-  useEffect(() => {
-    if (countdown <= 0) return
-    const t = setTimeout(() => setCountdown((c) => c - 1), 1000)
-    return () => clearTimeout(t)
-  }, [countdown])
+  function startCountdown() {
+    setCountdown(60)
+    const interval = setInterval(() => {
+      setCountdown((c) => {
+        if (c <= 1) { clearInterval(interval); return 0 }
+        return c - 1
+      })
+    }, 1000)
+  }
 
   async function sendOtp() {
-    if (!phoneNumber) return
     setError("")
+    if (!/^\+[1-9]\d{7,14}$/.test(phoneNumber.trim())) {
+      setError("Enter a valid number in E.164 format, e.g. +919876543210")
+      return
+    }
     setLoading(true)
     try {
       const res = await fetch("/api/profile/phone", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone_number: phoneNumber }),
+        body: JSON.stringify({ phone_number: phoneNumber.trim() }),
       })
       const data = await res.json()
       if (!res.ok) {
         setError(data.error || "Failed to send code")
         return
       }
-      setStep("sent")
-      setCountdown(60)
+      setStep("enter-code")
+      startCountdown()
     } catch {
       setError("Something went wrong. Please try again.")
     } finally {
@@ -88,41 +88,49 @@ export default function VerifyPhonePage() {
             <Smartphone className="h-4 w-4 text-rose-gold-primary" />
           </div>
           <div>
-            <CardTitle className="text-xl">Verify your phone</CardTitle>
+            <CardTitle className="text-xl">Verify your WhatsApp</CardTitle>
             <CardDescription>
-              We&apos;ll send a WhatsApp code to confirm your number
+              {step === "enter-phone"
+                ? "Enter your WhatsApp number to receive a verification code"
+                : `Code sent to ${phoneNumber}`}
             </CardDescription>
           </div>
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="bg-rose-gold-blush rounded-lg p-3">
-          <p className="text-sm text-rose-gold-deep">
-            Number: <span className="font-medium">{phoneNumber ?? "Loading…"}</span>
-          </p>
-        </div>
+        {step === "enter-phone" && (
+          <>
+            <div className="space-y-2">
+              <Label htmlFor="phone">WhatsApp number</Label>
+              <Input
+                id="phone"
+                value={phoneNumber}
+                onChange={(e) => { setPhoneNumber(e.target.value); setError("") }}
+                placeholder="+919876543210"
+                inputMode="tel"
+                disabled={loading}
+              />
+              <p className="text-xs text-muted-foreground">Include country code, e.g. +91 for India</p>
+            </div>
 
-        {step === "idle" && (
-          <Button
-            className="w-full bg-rose-gold-primary hover:bg-rose-gold-deep text-white"
-            onClick={sendOtp}
-            disabled={loading || !phoneNumber}
-          >
-            {loading ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                Sending…
-              </>
-            ) : (
-              "Send verification code"
+            {error && (
+              <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg p-3">{error}</p>
             )}
-          </Button>
+
+            <Button
+              className="w-full bg-rose-gold-primary hover:bg-rose-gold-deep text-white"
+              onClick={sendOtp}
+              disabled={loading || !phoneNumber.trim()}
+            >
+              {loading ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />Sending…</> : "Send code"}
+            </Button>
+          </>
         )}
 
-        {step === "sent" && (
+        {step === "enter-code" && (
           <form onSubmit={verifyOtp} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="code">Enter the 6-digit code sent to your WhatsApp</Label>
+              <Label htmlFor="code">6-digit verification code</Label>
               <Input
                 id="code"
                 value={code}
@@ -137,20 +145,15 @@ export default function VerifyPhonePage() {
             </div>
 
             {error && (
-              <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg p-3">
-                {error}
-              </p>
+              <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg p-3">{error}</p>
             )}
 
-            <Button type="submit" className="w-full" disabled={loading || code.length !== 6}>
-              {loading ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                  Verifying…
-                </>
-              ) : (
-                "Verify & continue"
-              )}
+            <Button
+              type="submit"
+              className="w-full bg-rose-gold-primary hover:bg-rose-gold-deep text-white"
+              disabled={loading || code.length !== 6}
+            >
+              {loading ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />Verifying…</> : "Verify & continue"}
             </Button>
 
             <button
@@ -162,12 +165,6 @@ export default function VerifyPhonePage() {
               {countdown > 0 ? `Resend in ${countdown}s` : "Resend code"}
             </button>
           </form>
-        )}
-
-        {step === "idle" && error && (
-          <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg p-3">
-            {error}
-          </p>
         )}
       </CardContent>
     </Card>

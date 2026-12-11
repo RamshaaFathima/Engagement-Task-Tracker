@@ -25,8 +25,7 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
   const [loading, setLoading] = useState(false);
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
-  const [phoneNumber, setPhoneNumber] = useState("");
-  const [errors, setErrors] = useState<{ full_name?: string; username?: string; phone_number?: string }>({});
+  const [errors, setErrors] = useState<{ full_name?: string; username?: string }>({});
   const [credentials, setCredentials] = useState<{ username: string; password: string } | null>(null);
 
   const validate = () => {
@@ -35,9 +34,6 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
     if (!username.trim()) errs.username = "Username is required";
     else if (!/^[a-zA-Z0-9_]{3,50}$/.test(username))
       errs.username = "3–50 characters, letters, numbers, and underscores only";
-    if (!phoneNumber.trim()) errs.phone_number = "Phone number is required";
-    else if (!/^\+[1-9]\d{7,14}$/.test(phoneNumber.trim()))
-      errs.phone_number = "Must be in E.164 format (e.g. +919876543210)";
     return errs;
   };
 
@@ -50,7 +46,7 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
       const res = await fetch("/api/users", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ full_name: fullName.trim(), username: username.trim().toLowerCase(), phone_number: phoneNumber.trim() }),
+        body: JSON.stringify({ full_name: fullName.trim(), username: username.trim().toLowerCase() }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -64,7 +60,6 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
       setCredentials({ username: data.data?.username ?? username.trim().toLowerCase(), password: data.temp_password });
       setFullName("");
       setUsername("");
-      setPhoneNumber("");
       setErrors({});
       onClose();
       onCreated();
@@ -79,7 +74,6 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
     if (loading) return;
     setFullName("");
     setUsername("");
-    setPhoneNumber("");
     setErrors({});
     onClose();
   };
@@ -115,19 +109,6 @@ export function CreateUserDialog({ open, onClose, onCreated }: CreateUserDialogP
               />
               {errors.username && <p className="text-xs text-destructive">{errors.username}</p>}
               <p className="text-xs text-muted-foreground">A temporary password will be generated automatically.</p>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="phone_number" className="text-charcoal">WhatsApp Number</Label>
-              <Input
-                id="phone_number"
-                value={phoneNumber}
-                onChange={(e) => { setPhoneNumber(e.target.value); setErrors((p) => ({ ...p, phone_number: undefined })); }}
-                placeholder="+919876543210"
-                className="border-rose-gold-border focus-visible:ring-rose-gold-primary"
-              />
-              {errors.phone_number && <p className="text-xs text-destructive">{errors.phone_number}</p>}
-              <p className="text-xs text-muted-foreground">The admin will verify this number on first login.</p>
             </div>
 
             <DialogFooter>

@@ -47,7 +47,7 @@ export default function ChangePasswordPage() {
         return
       }
 
-      router.push("/dashboard")
+      router.push("/verify-phone")
       router.refresh()
     } catch {
       setError("Something went wrong. Please try again.")
